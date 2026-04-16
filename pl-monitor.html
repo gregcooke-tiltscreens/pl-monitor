@@ -1,0 +1,732 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>P&L Monitor</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Fraunces:ital,wght@0,300;0,500;1,300&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0e0e0e;
+    --surface: #161616;
+    --surface2: #1e1e1e;
+    --border: rgba(255,255,255,0.07);
+    --border2: rgba(255,255,255,0.12);
+    --text: #f0ede8;
+    --muted: #888;
+    --dim: #555;
+    --green: #4eca8b;
+    --red: #e05555;
+    --amber: #e8a838;
+    --blue: #5b9cf6;
+    --mono: 'DM Mono', monospace;
+    --serif: 'Fraunces', serif;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 13px;
+    min-height: 100vh;
+    padding: 0;
+  }
+
+  header {
+    border-bottom: 1px solid var(--border);
+    padding: 28px 40px 24px;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 20px;
+  }
+
+  .logo {
+    font-family: var(--serif);
+    font-weight: 300;
+    font-size: 22px;
+    letter-spacing: -0.01em;
+    color: var(--text);
+  }
+  .logo em { font-style: italic; color: var(--muted); }
+
+  .header-meta {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .period-label {
+    font-size: 11px;
+    color: var(--muted);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  select {
+    background: var(--surface2);
+    border: 1px solid var(--border2);
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 12px;
+    padding: 6px 10px;
+    border-radius: 4px;
+    cursor: pointer;
+    outline: none;
+  }
+
+  .run-btn {
+    background: var(--text);
+    color: var(--bg);
+    border: none;
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 500;
+    padding: 8px 18px;
+    border-radius: 4px;
+    cursor: pointer;
+    letter-spacing: 0.04em;
+    transition: opacity 0.15s;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .run-btn:hover { opacity: 0.85; }
+  .run-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  .spinner {
+    width: 12px; height: 12px;
+    border: 2px solid rgba(0,0,0,0.2);
+    border-top-color: #000;
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+    display: none;
+  }
+  .run-btn.loading .spinner { display: block; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  main { padding: 32px 40px; max-width: 1200px; }
+
+  .status-bar {
+    font-size: 11px;
+    color: var(--muted);
+    padding: 10px 0 24px;
+    min-height: 36px;
+    letter-spacing: 0.03em;
+  }
+  .status-bar .dot {
+    display: inline-block;
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: var(--amber);
+    margin-right: 8px;
+    animation: pulse 1.2s ease-in-out infinite;
+    vertical-align: middle;
+  }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+  .companies { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+
+  .company-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+
+  .company-header {
+    padding: 18px 22px 14px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .company-name {
+    font-family: var(--serif);
+    font-weight: 500;
+    font-size: 17px;
+    letter-spacing: -0.01em;
+  }
+
+  .health-badge {
+    font-size: 10px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    padding: 3px 10px;
+    border-radius: 99px;
+    font-weight: 500;
+  }
+  .health-good { background: rgba(78,202,139,0.12); color: var(--green); border: 1px solid rgba(78,202,139,0.2); }
+  .health-warn { background: rgba(232,168,56,0.12); color: var(--amber); border: 1px solid rgba(232,168,56,0.2); }
+  .health-bad  { background: rgba(224,85,85,0.12);  color: var(--red);   border: 1px solid rgba(224,85,85,0.2); }
+
+  .metrics-row {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .metric {
+    padding: 14px 18px;
+    border-right: 1px solid var(--border);
+  }
+  .metric:last-child { border-right: none; }
+  .metric-label { font-size: 10px; color: var(--dim); letter-spacing: 0.06em; text-transform: uppercase; margin-bottom: 6px; }
+  .metric-value { font-size: 18px; font-weight: 500; color: var(--text); }
+  .metric-value.pos { color: var(--green); }
+  .metric-value.neg { color: var(--red); }
+  .metric-value.warn { color: var(--amber); }
+  .metric-sub { font-size: 10px; color: var(--dim); margin-top: 3px; }
+
+  .chart-wrap {
+    padding: 16px 18px 8px;
+    position: relative;
+    height: 160px;
+  }
+
+  .flags-section {
+    border-top: 1px solid var(--border);
+    padding: 14px 18px;
+  }
+
+  .flags-title {
+    font-size: 10px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--dim);
+    margin-bottom: 10px;
+  }
+
+  .flag-item {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    padding: 7px 0;
+    border-bottom: 1px solid var(--border);
+    line-height: 1.5;
+  }
+  .flag-item:last-child { border-bottom: none; }
+
+  .flag-icon {
+    font-size: 11px;
+    min-width: 18px;
+    margin-top: 1px;
+  }
+
+  .flag-text { font-size: 12px; color: var(--text); }
+  .flag-text .action { color: var(--blue); display: block; font-size: 11px; margin-top: 2px; }
+
+  .flag-sev-high .flag-icon::before { content: '●'; color: var(--red); }
+  .flag-sev-med  .flag-icon::before { content: '●'; color: var(--amber); }
+  .flag-sev-low  .flag-icon::before { content: '●'; color: var(--blue); }
+
+  .monthly-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 11px;
+    margin: 0;
+  }
+  .monthly-table th {
+    text-align: right;
+    color: var(--dim);
+    font-weight: 400;
+    padding: 6px 12px;
+    border-bottom: 1px solid var(--border);
+    letter-spacing: 0.04em;
+  }
+  .monthly-table th:first-child { text-align: left; }
+  .monthly-table td {
+    text-align: right;
+    padding: 7px 12px;
+    border-bottom: 1px solid var(--border);
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
+  }
+  .monthly-table td:first-child { text-align: left; color: var(--muted); }
+  .monthly-table tr:last-child td { border-bottom: none; }
+  .monthly-table .pos { color: var(--green); }
+  .monthly-table .neg { color: var(--red); }
+
+  .table-section {
+    border-top: 1px solid var(--border);
+    overflow-x: auto;
+  }
+
+  .empty-state {
+    padding: 40px 22px;
+    color: var(--dim);
+    font-size: 12px;
+    text-align: center;
+    line-height: 2;
+  }
+
+  .ai-loading {
+    padding: 16px 18px;
+    color: var(--muted);
+    font-size: 12px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .ai-loading .mini-spin {
+    width: 10px; height: 10px;
+    border: 1.5px solid rgba(255,255,255,0.1);
+    border-top-color: var(--amber);
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+    flex-shrink: 0;
+  }
+
+  .last-run {
+    font-size: 11px;
+    color: var(--dim);
+    padding-top: 20px;
+    text-align: right;
+  }
+
+  @media (max-width: 900px) {
+    .companies { grid-template-columns: 1fr; }
+    header, main { padding-left: 20px; padding-right: 20px; }
+    .metrics-row { grid-template-columns: repeat(2, 1fr); }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">P&L Monitor <em>/ Xero</em></div>
+  <div class="header-meta">
+    <span class="period-label">Period</span>
+    <select id="periodSelect">
+      <option value="this_yearT">Year to date</option>
+      <option value="last_3m">Last 3 months</option>
+      <option value="last_6m">Last 6 months</option>
+      <option value="last_12m">Last 12 months</option>
+    </select>
+    <button class="run-btn" id="runBtn" onclick="runReport()">
+      <span class="spinner"></span>
+      <span class="btn-label">Run report</span>
+    </button>
+  </div>
+</header>
+
+<main>
+  <div class="status-bar" id="statusBar">Ready — click Run report to fetch live data from Xero.</div>
+
+  <div class="companies" id="companiesGrid">
+    <div class="company-card">
+      <div class="company-header">
+        <span class="company-name">Komposite</span>
+      </div>
+      <div class="empty-state">Hit Run report to load data.</div>
+    </div>
+    <div class="company-card">
+      <div class="company-header">
+        <span class="company-name">Tilt Screens</span>
+      </div>
+      <div class="empty-state">Hit Run report to load data.</div>
+    </div>
+  </div>
+
+  <div class="last-run" id="lastRun"></div>
+</main>
+
+<script>
+const ACCOUNTS = {
+  komposite: '1fc9787e-78ed-4412-b5f0-19dd8ad91433',
+  tilt: 'e0628bcc-e42b-4654-b583-0d23e60550b3'
+};
+
+const MONTH_NAMES = {
+  '1':'Jan','2':'Feb','3':'Mar','4':'Apr','5':'May','6':'Jun',
+  '7':'Jul','8':'Aug','9':'Sep','10':'Oct','11':'Nov','12':'Dec'
+};
+
+let charts = {};
+
+function fmt(n) {
+  if (n === null || n === undefined || isNaN(n)) return '—';
+  const abs = Math.abs(n);
+  const sign = n < 0 ? '-' : '';
+  if (abs >= 1000000) return sign + 'R' + (abs/1000000).toFixed(1) + 'M';
+  if (abs >= 1000) return sign + 'R' + Math.round(abs/1000) + 'k';
+  return sign + 'R' + Math.round(abs);
+}
+
+function pct(n) {
+  if (!n && n !== 0) return '—';
+  return Math.round(n) + '%';
+}
+
+async function windsorFetch(fields, accountId, datePreset, dateFilters, filters) {
+  const body = {
+    model: 'claude-sonnet-4-20250514',
+    max_tokens: 1000,
+    messages: [{
+      role: 'user',
+      content: `You are a data API proxy. Fetch Xero data via Windsor.ai MCP and return ONLY a JSON array. No text, no markdown, no explanation.
+
+Fields: ${JSON.stringify(fields)}
+Account: ${accountId}
+DatePreset: ${datePreset}
+DateFilters: ${JSON.stringify(dateFilters || {})}
+Filters: ${JSON.stringify(filters || [])}
+
+Call the Windsor.ai get_data tool with connector="xero", accounts=["${accountId}"], fields=${JSON.stringify(fields)}, date_preset="${datePreset}"${dateFilters ? `, date_filters=${JSON.stringify(dateFilters)}` : ''}${filters && filters.length ? `, filters=${JSON.stringify(filters)}` : ''} and return only the raw JSON array result.`
+    }],
+    mcp_servers: [{
+      type: 'url',
+      url: 'https://mcp.windsor.ai',
+      name: 'windsor-ai'
+    }]
+  };
+
+  const res = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  });
+
+  const data = await res.json();
+
+  // Extract tool result
+  const toolResult = data.content?.find(b => b.type === 'mcp_tool_result');
+  if (toolResult?.content?.[0]?.text) {
+    try {
+      const raw = toolResult.content[0].text;
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed;
+      if (parsed.result) return parsed.result;
+    } catch(e) {}
+  }
+
+  // Fall back to text block
+  const textBlock = data.content?.find(b => b.type === 'text');
+  if (textBlock?.text) {
+    const clean = textBlock.text.replace(/```json|```/g, '').trim();
+    try {
+      const parsed = JSON.parse(clean);
+      if (Array.isArray(parsed)) return parsed;
+      if (parsed.result) return parsed.result;
+    } catch(e) {}
+  }
+  return [];
+}
+
+async function fetchCompanyData(accountId, datePreset) {
+  const [invoiceData, bankData] = await Promise.all([
+    windsorFetch(
+      ['year_month','invoices__type','invoices__status','invoices__subtotal'],
+      accountId, datePreset,
+      { invoices: 'invoices__Date' },
+      [['invoices__status','neq','VOIDED'],'and',['invoices__status','neq','DELETED']]
+    ),
+    windsorFetch(
+      ['year_month','bank_transactions__type','bank_transactions__subtotal','bank_transactions__status'],
+      accountId, datePreset,
+      { bank_transactions: 'bank_transactions__Date' },
+      [['bank_transactions__status','eq','AUTHORISED']]
+    )
+  ]);
+
+  // Build monthly buckets
+  const months = {};
+
+  const ensure = (ym) => {
+    if (!ym || !months[ym]) months[ym] = { revenue: 0, cos: 0, overhead: 0 };
+  };
+
+  for (const row of invoiceData) {
+    if (!row.year_month) continue;
+    ensure(row.year_month);
+    const amt = row.invoices__subtotal || 0;
+    const type = row.invoices__type;
+    const status = row.invoices__status;
+    if (status === 'DRAFT') continue;
+    if (type === 'ACCREC') months[row.year_month].revenue += amt;
+    if (type === 'ACCPAY') months[row.year_month].cos += amt;
+  }
+
+  for (const row of bankData) {
+    if (!row.year_month) continue;
+    ensure(row.year_month);
+    if (row.bank_transactions__type === 'SPEND') {
+      months[row.year_month].overhead += (row.bank_transactions__subtotal || 0);
+    }
+  }
+
+  // Sort months
+  const sorted = Object.entries(months).sort(([a],[b]) => {
+    const [ay,am] = a.split('|').map(Number);
+    const [by,bm] = b.split('|').map(Number);
+    return ay !== by ? ay - by : am - bm;
+  });
+
+  return sorted.map(([ym, d]) => {
+    const [year, month] = ym.split('|');
+    const label = `${MONTH_NAMES[month]} ${year}`;
+    const gross = d.revenue - d.cos;
+    const grossMargin = d.revenue > 0 ? (gross / d.revenue) * 100 : 0;
+    const net = gross - d.overhead;
+    const netMargin = d.revenue > 0 ? (net / d.revenue) * 100 : 0;
+    return { label, revenue: d.revenue, cos: d.cos, overhead: d.overhead, gross, grossMargin, net, netMargin };
+  });
+}
+
+function analyseFlags(months, companyName) {
+  const flags = [];
+  if (!months.length) return flags;
+
+  const avgRevenue = months.reduce((s,m) => s + m.revenue, 0) / months.length;
+  const avgGross = months.reduce((s,m) => s + m.grossMargin, 0) / months.length;
+  const avgOverhead = months.reduce((s,m) => s + m.overhead, 0) / months.length;
+
+  for (const m of months) {
+    // Negative net profit
+    if (m.net < 0) {
+      flags.push({
+        sev: 'high',
+        text: `${m.label}: Net loss of ${fmt(m.net)}`,
+        action: `Check what drove overhead to ${fmt(m.overhead)} — may be a once-off bulk payment or unreconciled spend.`
+      });
+    }
+
+    // Overhead spike >50% above average
+    if (avgOverhead > 0 && m.overhead > avgOverhead * 1.5) {
+      flags.push({
+        sev: 'med',
+        text: `${m.label}: Overhead spike — ${fmt(m.overhead)} vs avg ${fmt(avgOverhead)}`,
+        action: `Drill into bank SPEND transactions for ${m.label} in Xero to identify the outlier.`
+      });
+    }
+
+    // Revenue drop >30% vs average
+    if (avgRevenue > 0 && m.revenue < avgRevenue * 0.7 && months.indexOf(m) > 0) {
+      flags.push({
+        sev: 'med',
+        text: `${m.label}: Revenue down — ${fmt(m.revenue)} vs avg ${fmt(avgRevenue)}`,
+        action: `Check pipeline. Are invoices delayed or sitting as DRAFT/AUTHORISED?`
+      });
+    }
+
+    // Gross margin below 40%
+    if (m.revenue > 0 && m.grossMargin < 40) {
+      flags.push({
+        sev: 'med',
+        text: `${m.label}: Low gross margin at ${pct(m.grossMargin)}`,
+        action: `Review supplier invoices for that month — pricing or project cost overrun likely.`
+      });
+    }
+
+    // Net margin below 10% (but positive)
+    if (m.net >= 0 && m.revenue > 0 && m.netMargin < 10) {
+      flags.push({
+        sev: 'low',
+        text: `${m.label}: Thin net margin at ${pct(m.netMargin)}`,
+        action: `Acceptable if a big project landed. Watch closely next month.`
+      });
+    }
+  }
+
+  // YTD trend: is net profit improving or declining?
+  if (months.length >= 3) {
+    const firstHalf = months.slice(0, Math.floor(months.length/2));
+    const secondHalf = months.slice(Math.floor(months.length/2));
+    const avgNet1 = firstHalf.reduce((s,m) => s + m.netMargin, 0) / firstHalf.length;
+    const avgNet2 = secondHalf.reduce((s,m) => s + m.netMargin, 0) / secondHalf.length;
+    if (avgNet2 < avgNet1 - 10) {
+      flags.push({
+        sev: 'med',
+        text: `Declining net margin trend — early avg ${pct(avgNet1)} vs recent avg ${pct(avgNet2)}`,
+        action: `Revenue may be growing but overhead isn't being controlled. Review fixed cost base.`
+      });
+    }
+  }
+
+  // No flags
+  if (!flags.length) {
+    flags.push({ sev: 'low', text: 'No significant anomalies detected.', action: 'All metrics within normal range.' });
+  }
+
+  return flags;
+}
+
+function healthLabel(months) {
+  if (!months.length) return { label: 'No data', cls: 'health-warn' };
+  const hasLoss = months.some(m => m.net < 0);
+  const avgNet = months.reduce((s,m) => s + m.netMargin, 0) / months.length;
+  if (hasLoss || avgNet < 5) return { label: 'Needs attention', cls: 'health-bad' };
+  if (avgNet < 15) return { label: 'Watch', cls: 'health-warn' };
+  return { label: 'Healthy', cls: 'health-good' };
+}
+
+function renderChart(canvasId, months) {
+  if (charts[canvasId]) { charts[canvasId].destroy(); }
+  const labels = months.map(m => m.label.split(' ')[0]);
+  charts[canvasId] = new Chart(document.getElementById(canvasId), {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [
+        { label: 'Revenue', data: months.map(m => m.revenue), backgroundColor: 'rgba(91,156,246,0.25)', borderColor: '#5b9cf6', borderWidth: 1 },
+        { label: 'Gross profit', data: months.map(m => m.gross), backgroundColor: 'rgba(78,202,139,0.25)', borderColor: '#4eca8b', borderWidth: 1 },
+        {
+          label: 'Net profit',
+          data: months.map(m => m.net),
+          backgroundColor: months.map(m => m.net < 0 ? 'rgba(224,85,85,0.4)' : 'rgba(78,202,139,0.5)'),
+          borderColor: months.map(m => m.net < 0 ? '#e05555' : '#4eca8b'),
+          borderWidth: 1
+        }
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false }, tooltip: {
+        callbacks: {
+          label: ctx => ` ${ctx.dataset.label}: ${fmt(ctx.raw)}`
+        }
+      }},
+      scales: {
+        x: { ticks: { color: '#555', font: { family: 'DM Mono', size: 10 } }, grid: { color: 'rgba(255,255,255,0.04)' } },
+        y: { ticks: { color: '#555', font: { family: 'DM Mono', size: 10 }, callback: v => fmt(v) }, grid: { color: 'rgba(255,255,255,0.04)' } }
+      }
+    }
+  });
+}
+
+function renderCompany(containerId, name, months) {
+  const health = healthLabel(months);
+  const flags = analyseFlags(months, name);
+  const totRev = months.reduce((s,m) => s+m.revenue, 0);
+  const totGross = months.reduce((s,m) => s+m.gross, 0);
+  const totNet = months.reduce((s,m) => s+m.net, 0);
+  const avgNetMargin = totRev > 0 ? (totNet/totRev)*100 : 0;
+  const canvasId = containerId + '_chart';
+
+  const flagsHtml = flags.map(f => `
+    <div class="flag-item flag-sev-${f.sev}">
+      <span class="flag-icon"></span>
+      <span class="flag-text">${f.text}<span class="action">→ ${f.action}</span></span>
+    </div>
+  `).join('');
+
+  const tableRows = months.map(m => `
+    <tr>
+      <td>${m.label}</td>
+      <td>${fmt(m.revenue)}</td>
+      <td>${fmt(m.cos)}</td>
+      <td>${fmt(m.gross)} <span style="color:var(--dim)">(${pct(m.grossMargin)})</span></td>
+      <td>${fmt(m.overhead)}</td>
+      <td class="${m.net < 0 ? 'neg' : 'pos'}">${fmt(m.net)} <span style="color:var(--dim)">(${pct(m.netMargin)})</span></td>
+    </tr>
+  `).join('');
+
+  document.getElementById(containerId).innerHTML = `
+    <div class="company-header">
+      <span class="company-name">${name}</span>
+      <span class="health-badge ${health.cls}">${health.label}</span>
+    </div>
+    <div class="metrics-row">
+      <div class="metric">
+        <div class="metric-label">YTD Revenue</div>
+        <div class="metric-value">${fmt(totRev)}</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">Gross Profit</div>
+        <div class="metric-value pos">${fmt(totGross)}</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">Net Profit</div>
+        <div class="metric-value ${totNet < 0 ? 'neg' : 'pos'}">${fmt(totNet)}</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">Net Margin</div>
+        <div class="metric-value ${avgNetMargin < 10 ? 'warn' : 'pos'}">${pct(avgNetMargin)}</div>
+        <div class="metric-sub">avg across period</div>
+      </div>
+    </div>
+    <div class="chart-wrap">
+      <canvas id="${canvasId}" role="img" aria-label="Monthly revenue, gross and net profit chart for ${name}"></canvas>
+    </div>
+    <div class="table-section">
+      <table class="monthly-table">
+        <thead><tr>
+          <th style="text-align:left">Month</th>
+          <th>Revenue</th>
+          <th>CoS</th>
+          <th>Gross</th>
+          <th>Overhead</th>
+          <th>Net</th>
+        </tr></thead>
+        <tbody>${tableRows}</tbody>
+      </table>
+    </div>
+    <div class="flags-section">
+      <div class="flags-title">Red flags &amp; actions</div>
+      ${flagsHtml}
+    </div>
+  `;
+
+  setTimeout(() => renderChart(canvasId, months), 50);
+}
+
+function setStatus(msg, active = false) {
+  const bar = document.getElementById('statusBar');
+  bar.innerHTML = active ? `<span class="dot"></span>${msg}` : msg;
+}
+
+async function runReport() {
+  const btn = document.getElementById('runBtn');
+  const period = document.getElementById('periodSelect').value;
+  btn.disabled = true;
+  btn.classList.add('loading');
+  btn.querySelector('.btn-label').textContent = 'Fetching…';
+
+  // Reset cards
+  document.getElementById('companiesGrid').innerHTML = `
+    <div class="company-card" id="card_komposite">
+      <div class="company-header"><span class="company-name">Komposite</span></div>
+      <div class="ai-loading"><div class="mini-spin"></div>Pulling Xero data…</div>
+    </div>
+    <div class="company-card" id="card_tilt">
+      <div class="company-header"><span class="company-name">Tilt Screens</span></div>
+      <div class="ai-loading"><div class="mini-spin"></div>Pulling Xero data…</div>
+    </div>
+  `;
+
+  setStatus('Connecting to Windsor.ai → Xero…', true);
+
+  try {
+    setStatus('Fetching Komposite & Tilt Screens invoices and bank data…', true);
+
+    const [kompData, tiltData] = await Promise.all([
+      fetchCompanyData(ACCOUNTS.komposite, period),
+      fetchCompanyData(ACCOUNTS.tilt, period)
+    ]);
+
+    setStatus('Running red flag analysis…', true);
+    await new Promise(r => setTimeout(r, 400));
+
+    renderCompany('card_komposite', 'Komposite', kompData);
+    renderCompany('card_tilt', 'Tilt Screens', tiltData);
+
+    const now = new Date().toLocaleString('en-ZA', { dateStyle: 'medium', timeStyle: 'short' });
+    document.getElementById('lastRun').textContent = `Last run: ${now}`;
+    setStatus(`Report complete — ${kompData.length + tiltData.length} months of data loaded.`);
+  } catch(e) {
+    setStatus(`Error: ${e.message}`);
+    console.error(e);
+  }
+
+  btn.disabled = false;
+  btn.classList.remove('loading');
+  btn.querySelector('.btn-label').textContent = 'Run report';
+}
+</script>
+</body>
+</html>
